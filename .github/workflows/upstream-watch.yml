@@ -1,0 +1,59 @@
+# Weekly check that tdlib.lock still matches the TDLib commit that tdlib/telegram-bot-api pins (its `td`
+# submodule; telegram-bot-api has no releases or tags). When they differ, it opens one issue per new commit.
+# It never edits tdlib.lock: a bump is a reviewed change on a branch with the owner's yes.
+name: upstream-watch
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the pinned commit with telegram-bot-api's td submodule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source tdlib.lock
+          upstream=$(gh api repos/tdlib/telegram-bot-api/contents/td --jq .sha)
+          if ! [[ "$upstream" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::unexpected answer for the td submodule SHA: '$upstream'"
+            exit 1
+          fi
+          if [ "$upstream" = "$TDLIB_COMMIT" ]; then
+            echo "tdlib.lock is current: $TDLIB_COMMIT"
+            exit 0
+          fi
+          pinned_short=${TDLIB_COMMIT:0:7}
+          upstream_short=${upstream:0:7}
+          open_issues=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "$upstream_short in:title,body" --json number --jq 'length')
+          if [ "$open_issues" -gt 0 ]; then
+            echo "An open issue already tracks $upstream_short"
+            exit 0
+          fi
+          body=$(printf '%s\n' \
+            "tdlib/telegram-bot-api now pins TDLib commit \`$upstream\`;" \
+            "tdlib.lock pins \`$TDLIB_COMMIT\` (TDLib $TDLIB_VERSION)." \
+            "" \
+            "Compare: https://github.com/tdlib/td/compare/$TDLIB_COMMIT...$upstream" \
+            "" \
+            "To update: on a branch, change TDLIB_COMMIT, TDLIB_VERSION and RELEASE_TAG in tdlib.lock," \
+            "build locally (scripts/local-build.sh), and merge only with the owner's yes." \
+            "This workflow never edits the lock.")
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "TDLib update available: $pinned_short -> $upstream_short" \
+            --body "$body"

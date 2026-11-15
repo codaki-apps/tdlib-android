@@ -1,0 +1,3 @@
+# Scripts, the lock file and the patch must keep LF endings, also on Windows checkouts (bash and git apply need it).
+* text=auto eol=lf
+*.zip binary
