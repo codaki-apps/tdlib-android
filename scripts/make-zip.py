@@ -1,3 +1,5 @@
+# Developed by Codaki - https://codaki.com
+
 """Writes a byte-stable zip of a directory tree.
 
 Usage: python3 make-zip.py <out.zip> <root dir>
